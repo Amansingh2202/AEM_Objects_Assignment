@@ -3,36 +3,24 @@ package com.axeno.core.config;
 import org.osgi.service.metatype.annotations.AttributeDefinition;
 import org.osgi.service.metatype.annotations.ObjectClassDefinition;
 
-@ObjectClassDefinition(name = "Newshub Article Archiver Configuration")
+@ObjectClassDefinition(
+        name = "DailyNews Article Archiver Configuration",
+        description = "Configuration for automatic archiving of old news articles"
+)
 public @interface ArticleArchiverConfig {
 
-    @AttributeDefinition(
-            name = "Scheduler Cron Expression",
-            description = "Cron schedule used to run the archive process. Default runs daily at 2:30 AM."
-    )
-    String scheduler_expression() default "0 30 2 * * ?";
+    @AttributeDefinition(name = "Cron Expression", description = "Scheduler cron expression (3:00 AM = 0 0 3 * * ?)")
+    String scheduler_expression() default "0 0 3 * * ?";
 
-    @AttributeDefinition(
-            name = "News Content Root",
-            description = "Path where active news articles are stored."
-    )
-    String news_root() default "/content/newshub/en/news";
+    @AttributeDefinition(name = "News Root Path", description = "Path where active news articles are stored")
+    String news_root() default "/content/dailynews/en/news";
 
-    @AttributeDefinition(
-            name = "Archive Content Root",
-            description = "Location where older articles will be moved for archiving."
-    )
-    String archive_root() default "/content/newshub/en/archive";
+    @AttributeDefinition(name = "Archive Root Path", description = "Path where old articles will be archived")
+    String archive_root() default "/content/dailynews/en/news/archive";
 
-    @AttributeDefinition(
-            name = "Archive Threshold (Days)",
-            description = "Articles older than this number of days will automatically be archived."
-    )
+    @AttributeDefinition(name = "Archive After (Days)", description = "Articles older than this number of days will be archived")
     int days_limit() default 365;
 
-    @AttributeDefinition(
-            name = "Processing Batch Size",
-            description = "Maximum number of articles to process during one scheduler run."
-    )
+    @AttributeDefinition(name = "Batch Size", description = "Number of articles processed per batch")
     int batch_size() default 20;
 }

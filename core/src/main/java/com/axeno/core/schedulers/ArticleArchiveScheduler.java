@@ -1,94 +1,107 @@
 package com.axeno.core.schedulers;
 
+import java.util.HashMap;
+
+import java.util.Map;
+
 import com.axeno.core.config.ArticleArchiverConfig;
-import com.axeno.core.services.ArchiveArticleService;
-import com.axeno.core.services.ServiceUserResolverService;
-import com.google.gson.JsonObject;
-import org.apache.sling.api.resource.Resource;
-import org.apache.sling.api.resource.ResourceResolver;
-import org.osgi.service.component.annotations.Activate;
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Modified;
-import org.osgi.service.component.annotations.Reference;
+import org.apache.sling.event.jobs.JobManager;
+
+import org.osgi.service.component.annotations.*;
+
 import org.osgi.service.metatype.annotations.Designate;
+
+import org.apache.sling.commons.scheduler.Scheduler;
+
+import org.apache.sling.commons.scheduler.ScheduleOptions;
+
 import org.slf4j.Logger;
+
 import org.slf4j.LoggerFactory;
 
-import java.util.Calendar;
-import java.util.Iterator;
 
-import static org.apache.xmlbeans.impl.util.XsTypeConverter.printDateTime;
+@Component(immediate = true)
 
-@Component(service = Runnable.class, immediate = true)
 @Designate(ocd = ArticleArchiverConfig.class)
-public class ArticleArchiveScheduler implements Runnable {
 
-    private static final Logger logger = LoggerFactory.getLogger(ArticleArchiveScheduler.class);
+public class ArticleArchiveScheduler {
 
-    private ArticleArchiverConfig schedulerConfig;
+    private static final Logger LOG = LoggerFactory.getLogger(ArticleArchiveScheduler.class);
+
+    private static final String JOB_TOPIC = "dailynews/archive/job";
+
+    private static final String SCHEDULER_NAME = "DailyNewsArticleArchiver";
 
     @Reference
-    private ServiceUserResolverService resolverService;
+
+    private Scheduler scheduler;
 
     @Reference
-    private ArchiveArticleService archiveService;
+
+    private JobManager jobManager;
+
+    private ArticleArchiverConfig config;
 
     @Activate
+
     @Modified
+
     protected void activate(ArticleArchiverConfig config) {
-        this.schedulerConfig = config;
-    }
 
-    @Override
-    public void run() {
+        this.config = config;
 
-        logger.info("Article archive scheduler started");
+        scheduler.unschedule(SCHEDULER_NAME);
 
-        int archived = 0;
-        int failed = 0;
+        ScheduleOptions options = scheduler.EXPR(config.scheduler_expression());
 
-        try (ResourceResolver resolver = resolverService.getContentWriterResolver()) {
+        options.name(SCHEDULER_NAME);
 
-            Iterator<Resource> resources = getOldArticles(resolver);
+        options.canRunConcurrently(false);
 
-            while (resources.hasNext()) {
+        options.onLeaderOnly(true);
 
-                Resource articleContent = resources.next();
+        scheduler.schedule(new Runnable() {
 
-                String pagePath = articleContent.getParent().getPath();
+            @Override
 
-                JsonObject result = archiveService.archiveArticle(pagePath);
+            public void run() {
 
-                boolean success = result.get("success").getAsBoolean();
+                triggerJob();
 
-                if (success) {
-                    archived++;
-                } else {
-                    failed++;
-                    logger.error("Archiving failed for {} : {}", pagePath,
-                            result.get("message").getAsString());
-                }
             }
 
-            logger.info("Archive job completed. Success: {}, Failed: {}", archived, failed);
+        }, options);
 
-        } catch (Exception e) {
+        LOG.info("Article Archiver Scheduler started with cron {}", config.scheduler_expression());
 
-            logger.error("Error while running archive scheduler", e);
-        }
     }
 
-    private Iterator<Resource> getOldArticles(ResourceResolver resolver) {
+    @Deactivate
 
-        Calendar dateLimit = Calendar.getInstance();
-        dateLimit.add(Calendar.DAY_OF_YEAR, -schedulerConfig.days_limit());
+    protected void deactivate() {
 
-        String sqlQuery =
-                "SELECT * FROM [cq:PageContent] AS c WHERE ISDESCENDANTNODE(c, '" +
-                        schedulerConfig.news_root() +
-                        "') AND c.[cq:lastReplicated_publish] < CAST('" +
-                        printDateTime(dateLimit) + "' AS DATE)";
+        scheduler.unschedule(SCHEDULER_NAME);
 
-        return resolver.findResources(sqlQuery, "JCR-SQL2");
+        LOG.info("Article Archiver Scheduler deactivated");
+
     }
+
+    private void triggerJob() {
+
+        Map<String, Object> props = new HashMap<>();
+
+        props.put("newsRoot", config.news_root());
+
+        props.put("archiveRoot", config.archive_root());
+
+        props.put("daysLimit", config.days_limit());
+
+        props.put("batchSize", config.batch_size());
+
+        jobManager.addJob(JOB_TOPIC, props);
+
+        LOG.info("Archive job triggered");
+
+    }
+
 }
