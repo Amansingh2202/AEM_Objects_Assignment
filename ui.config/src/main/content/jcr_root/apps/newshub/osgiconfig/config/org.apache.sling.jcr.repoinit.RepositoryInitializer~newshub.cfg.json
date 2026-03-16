@@ -1,0 +1,19 @@
+{
+    "scripts": [
+
+        "create path (sling:OrderedFolder) /content/dam/newshub",
+        "create path (nt:unstructured) /content/dam/newshub/jcr:content",
+
+        "set properties on /content/dam/newshub/jcr:content\n  set cq:conf{String} to /conf/newshub\n  set jcr:title{String} to \"Newshub\"\nend",
+
+        "create service user newshub-content-reader",
+        "create service user newshub-content-writer",
+
+        "set ACL on /content/newshub\n  allow jcr:read for newshub-content-reader\nend",
+
+        "set ACL on /content/cq:tags\n  allow jcr:read for newshub-content-reader\nend",
+
+        "set ACL on /content/newshub\n  allow jcr:read,jcr:write for newshub-content-writer\nend"
+
+    ]
+}
